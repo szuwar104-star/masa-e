@@ -26,6 +26,14 @@ Po aktualizacji starej wersji na telefonie może być konieczne:
 Dane wizyt i kosztów są przechowywane lokalnie w przeglądarce (localStorage).
 
 NOWOŚCI:
+- Na stronie "Wizyty" są dwa nowe przyciski:
+  • "Do klienta" — kopiuje gotową odpowiedź (cennik 120 zł / 60 min,
+    80 zł / 30 min, dojazd lub u mnie, po potwierdzeniu terminu) i otwiera
+    systemowe "Udostępnij" (Messenger, WhatsApp, SMS…).
+  • "Post na FB" — kopiuje gotowe ogłoszenie i od razu otwiera aplikację
+    Facebooka (bez aplikacji — stronę m.facebook.com). Facebook nie pozwala
+    wstawić tekstu do posta automatycznie, więc w polu posta: przytrzymaj → Wklej.
+  Oba teksty można zmienić w Ustawieniach → "Gotowe teksty".
 - Można dodać wizytę na przyszłość bez wpisywania kwoty (zostaw pole "Kwota"
   puste) — pojawi się na liście z tagiem "zaplanowana". Wróć do niej później
   i uzupełnij kwotę, gdy wizyta się odbędzie.

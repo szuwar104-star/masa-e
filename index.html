@@ -94,6 +94,10 @@
   .full { width: 100%; }
   .row { display: flex; gap: 8px; }
   .row .btn { flex: 1; }
+  .quick-btns .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; }
+  .quick-btns .btn small { font-size: 10.5px; font-weight: 600; opacity: .8; }
+  .fb { background: #1877f2; color: #fff; }
+  textarea.tpl { min-height: 170px; resize: vertical; line-height: 1.45; font-size: 14px; }
 
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tile {
@@ -433,6 +437,11 @@
 
     <button class="btn primary full" onclick="openEditor()">➕ Dodaj wizytę</button>
 
+    <div class="row quick-btns">
+      <button class="btn ghost" onclick="sendClientMessage()">💬 Do klienta<small>gotowa wiadomość</small></button>
+      <button class="btn fb" onclick="postToFacebook()">📣 Post na FB<small>otwiera Facebooka</small></button>
+    </div>
+
     <div class="seg" id="visitsViewSeg" style="grid-template-columns:repeat(2,1fr)">
       <button class="on" data-v="list" onclick="setVisitsView('list')">📋 Lista</button>
       <button data-v="week" onclick="setVisitsView('week')">📅 Tydzień</button>
@@ -604,6 +613,20 @@
         <input id="defDuration" type="number" min="5" step="5" inputmode="numeric" placeholder="np. 60" oninput="saveDefaults()">
       </div>
       <div class="field hint">Zostaw puste, jeśli wolisz wpisywać wszystko ręcznie.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-label" style="margin:0">Gotowe teksty</div>
+      <div class="field">
+        <label>Wiadomość do zainteresowanego klienta</label>
+        <textarea id="tplClient" class="tpl" oninput="saveTemplates()"></textarea>
+      </div>
+      <div class="field">
+        <label>Ogłoszenie na Facebooka</label>
+        <textarea id="tplFb" class="tpl" oninput="saveTemplates()"></textarea>
+      </div>
+      <div class="field hint">Teksty używane przez przyciski „Do klienta” i „Post na FB” na stronie Wizyty. Zmiany zapisują się same.</div>
+      <button class="btn ghost full" onclick="resetTemplates()">↺ Przywróć domyślne teksty</button>
     </div>
 
     <div class="card">
@@ -824,12 +847,12 @@ function collisionsFor(rec) {
     return start < ve && vs < end;
   });
 }
-function toast(msg) {
+function toast(msg, ms) {
   const t = document.getElementById("toast");
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 2000);
+  toast._t = setTimeout(() => t.classList.remove("show"), ms || 2000);
 }
 
 /* ── NAWIGACJA ── */
@@ -1818,11 +1841,110 @@ function agregujMiesiace(wiz, koszt) {
   return m;
 }
 
+/* ══ GOTOWE TEKSTY: wiadomość do klienta + ogłoszenie FB ══ */
+const TPL_KEY = "masazTeksty_v1";
+const TPL_DEFAULT = {
+  client:
+`Dzień dobry! Dziękuję za zainteresowanie masażem 🙂
+
+Cennik:
+• 60 minut – 120 zł
+• 30 minut – 80 zł
+
+Mogę przyjechać do Pani/Pana (masaż z dojazdem) albo zapraszam do siebie na miejscu – jak będzie wygodniej.
+
+Wizytę umawiamy po potwierdzeniu terminu. Proszę dać znać, jaki dzień i godzina by pasowały, a potwierdzę dostępność.
+
+Pozdrawiam serdecznie!`,
+  fb:
+`💆 MASAŻ – chwila relaksu i ulga dla ciała
+
+Masz napięty kark, plecy albo barki? A może po prostu potrzebujesz odpoczynku? Zapraszam na masaż!
+
+✅ 60 minut – 120 zł
+✅ 30 minut – 80 zł
+
+🚗 Dojazd do klienta
+📍 lub masaż u mnie na miejscu
+
+📅 Wizyta po wcześniejszym potwierdzeniu terminu.
+
+Napisz wiadomość prywatną – odpiszę z wolnymi terminami! 📩`
+};
+let templates = Object.assign({}, TPL_DEFAULT);
+try { const t = JSON.parse(localStorage.getItem(TPL_KEY) || "null"); if (t) templates = Object.assign(templates, t); } catch (e) {}
+function saveTemplates() {
+  templates.client = document.getElementById("tplClient").value;
+  templates.fb = document.getElementById("tplFb").value;
+  localStorage.setItem(TPL_KEY, JSON.stringify(templates));
+}
+function resetTemplates() {
+  if (!confirm("Przywrócić domyślne teksty wiadomości i ogłoszenia?")) return;
+  templates = Object.assign({}, TPL_DEFAULT);
+  localStorage.removeItem(TPL_KEY);
+  document.getElementById("tplClient").value = templates.client;
+  document.getElementById("tplFb").value = templates.fb;
+  toast("Przywrócono domyślne teksty");
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) {}
+  // zapasowo: stara metoda przez ukryte pole tekstowe
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+  document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  ta.remove();
+  return ok;
+}
+/* Wiadomość do klienta: kopiuje tekst i otwiera systemowe „Udostępnij”
+   (Messenger, WhatsApp, SMS…). Bez share — tylko kopiuje. */
+async function sendClientMessage() {
+  const text = (templates.client || "").trim();
+  if (!text) { toast("Uzupełnij tekst w Ustawieniach"); return; }
+  const copied = copyText(text);
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; }
+    catch (e) { if (e && e.name === "AbortError") { await copied; toast("Wiadomość skopiowana — możesz ją wkleić"); return; } }
+  }
+  toast(await copied ? "Wiadomość skopiowana — wklej ją klientowi" : "Nie udało się skopiować", 3500);
+}
+/* Ogłoszenie FB: Facebook nie pozwala wstawić gotowego tekstu do posta,
+   więc kopiujemy go do schowka i od razu otwieramy aplikację Facebooka.
+   Wystarczy: „Co słychać?” → przytrzymaj → Wklej. */
+async function postToFacebook() {
+  const text = (templates.fb || "").trim();
+  if (!text) { toast("Uzupełnij tekst w Ustawieniach"); return; }
+  const ok = await copyText(text);
+  toast(ok ? "Ogłoszenie skopiowane — w Facebooku przytrzymaj pole posta i wybierz Wklej"
+           : "Nie udało się skopiować — skopiuj tekst w Ustawieniach", 5000);
+  const ua = navigator.userAgent || "";
+  const web = "https://m.facebook.com/";
+  setTimeout(() => {
+    if (/Android/i.test(ua)) {
+      location.href = "intent://feed#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url="
+        + encodeURIComponent(web) + ";end";
+    } else if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+      location.href = "fb://feed";
+      // jeśli aplikacji nie ma, po chwili otwórz Facebooka w przeglądarce
+      setTimeout(() => { if (document.visibilityState === "visible") location.href = web; }, 1500);
+    } else {
+      window.open("https://www.facebook.com/", "_blank", "noopener");
+    }
+  }, 700);
+}
+
 /* ══ USTAWIENIA / KOPIA ══ */
 function renderSettings() {
   document.getElementById("defAmount").value = defaults.amount || "";
   document.getElementById("defFuel").value = defaults.fuel || "";
   document.getElementById("defDuration").value = defaults.duration || "";
+  document.getElementById("tplClient").value = templates.client;
+  document.getElementById("tplFb").value = templates.fb;
   renderNotifStatus();
   const netto = visits.reduce((a, v) => a + net(v), 0) - costs.reduce((a, c) => a + (+c.amount || 0), 0);
   const zakres = visits.length
